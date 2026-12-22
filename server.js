@@ -161,10 +161,6 @@ app.get("/api/tac/:tac", async (req, res) => {
   const tac = req.params.tac;
   if (!/^\d{8}$/.test(tac)) return res.status(400).json({ found: false, error: "TAC must be exactly 8 digits" });
   try {
-	      await pool.query(
-      "INSERT INTO site_stats (event_type) VALUES ($1)",
-      ["imei_check"]
-    );
     const q = await pool.query("SELECT tac, brand, model, device_type, source, verified FROM tac_records WHERE tac=$1 LIMIT 1", [tac]);
     if (!q.rowCount) return res.json({ found: false });
     const r = q.rows[0]; res.json({ found: true, record: { ...r, tac: String(r.tac) } });
