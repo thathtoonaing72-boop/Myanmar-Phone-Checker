@@ -57,7 +57,8 @@ app.use("/api/", rateLimit({
   windowMs: 60_000,
   limit: 120,
   standardHeaders: "draft-7",
-  legacyHeaders: false
+  legacyHeaders: false,
+  skip: (req) => req.path === "/health"
 }));
 
 const loginLimiter = rateLimit({
