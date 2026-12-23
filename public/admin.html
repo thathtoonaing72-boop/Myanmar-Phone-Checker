@@ -5,8 +5,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Login - Myanmar Phone Checker</title>
+
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       min-height: 100vh;
@@ -17,64 +21,127 @@
       font-family: Arial, sans-serif;
       padding: 20px;
     }
+
     .login {
       width: 100%;
       max-width: 380px;
       padding: 28px;
       background: #1e293b;
       border-radius: 14px;
+      box-shadow: 0 10px 35px rgba(0,0,0,0.3);
     }
-    h2 { text-align: center; }
-    input, button {
+
+    h2 {
+      text-align: center;
+      font-size: 21px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #94a3b8;
+    }
+
+    input,
+    button {
       width: 100%;
       padding: 13px;
       margin-top: 14px;
       border-radius: 8px;
       font-size: 16px;
     }
+
     input {
       border: 1px solid #475569;
       background: #0f172a;
       color: white;
+      outline: none;
     }
+
+    input:focus {
+      border-color: #3b82f6;
+    }
+
     button {
       border: 0;
       background: #2563eb;
       color: white;
       cursor: pointer;
+      font-weight: bold;
     }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
     #message {
       text-align: center;
-      color: #fca5a5;
       margin-top: 15px;
+      font-size: 14px;
+      min-height: 18px;
+      overflow-wrap: anywhere;
+    }
+
+    .error {
+      color: #fca5a5;
+    }
+
+    .success {
+      color: #86efac;
     }
   </style>
 </head>
+
 <body>
+
   <div class="login">
     <h2>MYANMAR PHONE CHECKER</h2>
-    <p style="text-align:center">ADMIN LOGIN</p>
+    <p class="subtitle">ADMIN LOGIN</p>
 
     <form id="loginForm">
+
       <input
         type="password"
         id="password"
         placeholder="Admin Password"
+        autocomplete="current-password"
         required
       >
-      <button type="submit">LOGIN</button>
+
+      <button type="submit" id="loginButton">
+        LOGIN
+      </button>
+
     </form>
 
-    <p id="message"></p>
+    <p id="message" role="status" aria-live="polite"></p>
   </div>
 
   <script>
     const form = document.getElementById("loginForm");
+    const passwordInput = document.getElementById("password");
     const message = document.getElementById("message");
+    const loginButton = document.getElementById("loginButton");
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+
+      const password = passwordInput.value;
+
+      if (!password) {
+        message.textContent = "Please enter your password.";
+        message.className = "error";
+        return;
+      }
+
+      loginButton.disabled = true;
+      loginButton.textContent = "CHECKING...";
       message.textContent = "Checking...";
+      message.className = "";
 
       try {
         const response = await fetch("/api/admin/login", {
@@ -84,21 +151,37 @@
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
-            password: document.getElementById("password").value
+            password: password
           })
         });
 
         const result = await response.json();
 
-        if (response.ok && result.ok) {
-          window.location.href = "/admin-dashboard.html";
-        } else {
-          message.textContent = "Login failed. Check your password.";
+        if (response.ok && result.ok === true) {
+          message.textContent = "Login successful!";
+          message.className = "success";
+
+          window.location.replace("/admin-dashboard.html");
+          return;
         }
-      } catch {
+
+        message.textContent =
+          result.error || "Login failed. Check your password.";
+
+        message.className = "error";
+
+      } catch (error) {
+        console.error("Admin login error:", error);
+
         message.textContent = "Server connection failed.";
+        message.className = "error";
+
+      } finally {
+        loginButton.disabled = false;
+        loginButton.textContent = "LOGIN";
       }
     });
   </script>
+
 </body>
 </html>
