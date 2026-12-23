@@ -101,6 +101,8 @@ app.post(
     try {
       const password = req.body?.password;
       const hash = process.env.ADMIN_PASSWORD_HASH;
+      console.log("HASH LENGTH:", hash?.length);
+console.log("HASH FORMAT:", /^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/.test(hash || ""));
       console.log("ADMIN HASH LOADED:", !!hash);
 
       if (!hash || typeof password !== "string") {
