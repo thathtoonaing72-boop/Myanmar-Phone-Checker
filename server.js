@@ -97,6 +97,7 @@ app.post(
   requireSameOrigin,
   loginLimiter,
   async (req, res) => {
+    console.log("ADMIN LOGIN ROUTE REACHED");
     try {
       const password = req.body?.password;
       const hash = process.env.ADMIN_PASSWORD_HASH;
