@@ -114,6 +114,8 @@ console.log("HASH FORMAT:", /^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/.test(hash || "")
       const valid = await bcrypt.compare(password, hash);
       console.log("PASSWORD TYPE:", typeof password);
 console.log("PASSWORD LENGTH:", password?.length);
+      console.log("PASSWORD HAS LEADING SPACE:", password?.startsWith(" "));
+console.log("PASSWORD HAS TRAILING SPACE:", password?.endsWith(" "));
 console.log("BCRYPT MATCH:", valid);
 
       if (!valid) {
