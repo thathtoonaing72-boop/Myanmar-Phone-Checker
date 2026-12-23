@@ -174,7 +174,12 @@ app.get("/api/health", async (_req, res) => {
       records: q.rows[0].count
     });
   } catch (err) {
-    console.error("Health check error:", err);
+    console.error("Health check error:", {
+  message: err.message,
+  code: err.code,
+  detail: err.detail,
+  severity: err.severity
+});
 
     res.status(503).json({
       ok: false,
