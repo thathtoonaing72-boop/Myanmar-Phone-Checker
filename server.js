@@ -100,6 +100,7 @@ app.post(
     try {
       const password = req.body?.password;
       const hash = process.env.ADMIN_PASSWORD_HASH;
+      console.log("ADMIN HASH LOADED:", !!hash);
 
       if (!hash || typeof password !== "string") {
         return res.status(401).json({
