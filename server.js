@@ -5,7 +5,7 @@ import pg from "pg";
 import rateLimit from "express-rate-limit";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
-import bcrypt from "bcryptjs";
+import { timingSafeEqual } from "node:crypto";
 
 const { Pool } = pg;
 const app = express();
@@ -92,60 +92,55 @@ function requireAdmin(req, res, next) {
 }
 
 // Admin Login
+// Set ADMIN_PASSWORD in the Render Environment as a secret value.
 app.post(
   "/api/admin/login",
   requireSameOrigin,
   loginLimiter,
-  async (req, res) => {
-    console.log("ADMIN LOGIN ROUTE REACHED");
+  (req, res) => {
     try {
       const password = req.body?.password;
-      const hash = process.env.ADMIN_PASSWORD_HASH;
-      console.log("HASH LENGTH:", hash?.length);
-console.log("HASH FORMAT:", /^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/.test(hash || ""));
-      console.log("ADMIN HASH LOADED:", !!hash);
+      const adminPassword = process.env.ADMIN_PASSWORD;
 
-      if (!hash || typeof password !== "string") {
-        return res.status(401).json({
-          error: "Invalid login"
-        });
+      if (!adminPassword) {
+        console.error("ADMIN_PASSWORD environment variable is not configured");
+        return res.status(503).json({ error: "Admin login is not configured" });
       }
 
-      const valid = await bcrypt.compare(password, hash);
-      console.log("PASSWORD TYPE:", typeof password);
-console.log("PASSWORD LENGTH:", password?.length);
-      console.log("PASSWORD HAS LEADING SPACE:", password?.startsWith(" "));
-console.log("PASSWORD HAS TRAILING SPACE:", password?.endsWith(" "));
-console.log("BCRYPT MATCH:", valid);
+      if (typeof password !== "string" || password.length === 0 || password.length > 256) {
+        return res.status(401).json({ error: "Invalid login" });
+      }
+
+      const submitted = Buffer.from(password, "utf8");
+      const expected = Buffer.from(adminPassword, "utf8");
+
+      const valid = submitted.length === expected.length &&
+        timingSafeEqual(submitted, expected);
 
       if (!valid) {
-        return res.status(401).json({
-          error: "Invalid login"
-        });
+        return res.status(401).json({ error: "Invalid login" });
       }
 
       req.session.regenerate((err) => {
         if (err) {
-          return res.status(500).json({
-            error: "Login failed"
-          });
+          console.error("Admin session regenerate error:", err);
+          return res.status(500).json({ error: "Login failed" });
         }
 
         req.session.isAdmin = true;
 
         req.session.save((saveErr) => {
           if (saveErr) {
-            return res.status(500).json({
-              error: "Login failed"
-            });
+            console.error("Admin session save error:", saveErr);
+            return res.status(500).json({ error: "Login failed" });
           }
 
-          res.json({ ok: true });
+          return res.json({ ok: true });
         });
       });
     } catch (err) {
       console.error("Admin login error:", err);
-      res.status(500).json({ error: "Login failed" });
+      return res.status(500).json({ error: "Login failed" });
     }
   }
 );
