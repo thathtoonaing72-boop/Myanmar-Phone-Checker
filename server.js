@@ -110,6 +110,9 @@ app.post(
       }
 
       const valid = await bcrypt.compare(password, hash);
+      console.log("PASSWORD TYPE:", typeof password);
+console.log("PASSWORD LENGTH:", password?.length);
+console.log("BCRYPT MATCH:", valid);
 
       if (!valid) {
         return res.status(401).json({
