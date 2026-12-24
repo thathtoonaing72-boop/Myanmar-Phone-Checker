@@ -255,7 +255,8 @@ app.get("/api/stats", async (_req, res) => {
 });
 
 // TAC Lookup
-// suggested_brand takes priority over original brand.
+// Suggested brand takes priority over original brand.
+// Original brand and source remain available.
 app.get("/api/tac/:tac", async (req, res) => {
   const tac = req.params.tac;
 
@@ -273,7 +274,8 @@ app.get("/api/tac/:tac", async (req, res) => {
          brand,
          suggested_brand,
          model,
-         brand_status
+         brand_status,
+         source
        FROM tac_records
        WHERE btrim(tac::text) = $1
        LIMIT 1`,
@@ -305,15 +307,20 @@ app.get("/api/tac/:tac", async (req, res) => {
         // Main brand used by the lookup
         brand: finalBrand,
 
-        // Keep original database brand available
+        // Original database brand
         originalBrand,
 
         // Suggested brand from classification
         suggestedBrand,
 
-        model: r.model,
+        // Original model description
+        model: r.model || null,
 
-        brandStatus: r.brand_status || null
+        // Brand review status
+        brandStatus: r.brand_status || null,
+
+        // Database source
+        source: r.source || null
       }
     });
   } catch (err) {
