@@ -8,7 +8,7 @@
 <title>Myanmar Phone Checker</title>
 
 <style>
-:root{
+:root {
   --bg:#f3f5f9;
   --card:#fff;
   --ink:#172033;
@@ -20,9 +20,9 @@
   --amber:#a86608;
 }
 
-*{box-sizing:border-box}
+* { box-sizing:border-box; }
 
-body{
+body {
   margin:0;
   background:var(--bg);
   color:var(--ink);
@@ -30,31 +30,31 @@ body{
   padding:16px;
 }
 
-.container{
+.container {
   max-width:760px;
   margin:22px auto;
 }
 
-.header{
+.header {
   text-align:center;
   margin-bottom:22px;
 }
 
-.logo{font-size:42px}
+.logo { font-size:42px; }
 
-h1{
+h1 {
   font-size:25px;
   margin:8px 0;
 }
 
-h3{margin-top:0}
+h3 { margin-top:0; }
 
-.sub{
+.sub {
   color:var(--muted);
   font-size:13px;
 }
 
-.card{
+.card {
   background:var(--card);
   padding:20px;
   border-radius:16px;
@@ -62,13 +62,13 @@ h3{margin-top:0}
   margin-bottom:16px;
 }
 
-label{
+label {
   display:block;
   font-weight:bold;
   margin:13px 0 7px;
 }
 
-input{
+input {
   width:100%;
   padding:13px;
   border:1px solid var(--line);
@@ -76,7 +76,7 @@ input{
   font-size:15px;
 }
 
-button{
+button {
   padding:13px 16px;
   border:0;
   border-radius:10px;
@@ -89,50 +89,50 @@ button{
   box-shadow:0 3px 8px rgba(40,100,232,.18);
 }
 
-button:hover{
+button:hover {
   box-shadow:0 5px 16px rgba(40,100,232,.3);
   transform:translateY(-2px);
 }
 
-button:active{transform:scale(.97)}
+button:active { transform:scale(.97); }
 
-button:focus-visible{
+button:focus-visible {
   outline:3px solid rgba(40,100,232,.35);
   outline-offset:3px;
 }
 
-button:disabled{
+button:disabled {
   opacity:.6;
   cursor:not-allowed;
   transform:none;
 }
 
-.secondary{
+.secondary {
   background:#eaf0ff;
   color:#2455bc;
 }
 
-.grid{
+.grid {
   display:grid;
   grid-template-columns:1fr 1fr;
   gap:12px;
 }
 
-.actions{
+.actions {
   display:flex;
   gap:10px;
   margin-top:16px;
 }
 
-.actions button{flex:1}
+.actions button { flex:1; }
 
-.brands{
+.brands {
   display:flex;
   flex-wrap:wrap;
   gap:8px;
 }
 
-.brand,.tag{
+.brand,.tag {
   background:#edf2ff;
   padding:7px 10px;
   border-radius:8px;
@@ -140,19 +140,19 @@ button:disabled{
   color:#2455bc;
 }
 
-.result{
+.result {
   display:none;
   line-height:1.7;
 }
 
-.device{
+.device {
   border:1px solid var(--line);
   border-radius:12px;
   padding:14px;
   margin:12px 0;
 }
 
-.rowline{
+.rowline {
   display:flex;
   justify-content:space-between;
   align-items:flex-start;
@@ -161,47 +161,47 @@ button:disabled{
   padding:7px 0;
 }
 
-.rowline:last-child{border-bottom:0}
+.rowline:last-child { border-bottom:0; }
 
-.rowline span:first-child{
+.rowline span:first-child {
   color:var(--muted);
   flex-shrink:0;
 }
 
-.rowline b{
+.rowline b {
   text-align:right;
   overflow-wrap:anywhere;
 }
 
-.ok{
+.ok {
   color:var(--green);
   font-weight:bold;
 }
 
-.bad{
+.bad {
   color:var(--red);
   font-weight:bold;
 }
 
-.review{
+.review {
   color:var(--amber);
   font-weight:bold;
 }
 
-.note{
+.note {
   font-size:12px;
   color:#778196;
   line-height:1.7;
 }
 
-.checker-grid{
+.checker-grid {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
   gap:14px;
   margin-top:18px;
 }
 
-.checker-link{
+.checker-link {
   display:flex;
   flex-direction:column;
   gap:9px;
@@ -214,29 +214,29 @@ button:disabled{
   transition:transform .18s ease,box-shadow .2s ease;
 }
 
-.checker-link:hover{
+.checker-link:hover {
   border-color:var(--blue);
   transform:translateY(-3px);
   box-shadow:0 5px 16px rgba(0,0,0,.08);
 }
 
-.checker-link:active{transform:scale(.98)}
+.checker-link:active { transform:scale(.98); }
 
-.checker-logo{
+.checker-logo {
   font-size:23px;
   font-weight:800;
   letter-spacing:-.5px;
   color:var(--blue);
 }
 
-.checker-link strong{font-size:16px}
+.checker-link strong { font-size:16px; }
 
-.checker-link span{
+.checker-link span {
   font-size:13px;
   color:var(--muted);
 }
 
-.site-footer{
+.site-footer {
   text-align:center;
   padding:24px 12px;
   margin-top:30px;
@@ -245,29 +245,29 @@ button:disabled{
   border-top:1px solid var(--line);
 }
 
-.site-footer p{margin:6px 0}
+.site-footer p { margin:6px 0; }
 
-.site-footer strong{color:var(--blue)}
+.site-footer strong { color:var(--blue); }
 
-.history-details{margin-top:12px}
+.history-details { margin-top:12px; }
 
-.history-details summary{
+.history-details summary {
   cursor:pointer;
   color:var(--blue);
   font-weight:bold;
   padding:8px 0;
 }
 
-#barcodeScanner{margin-top:15px}
+#barcodeScanner { margin-top:15px; }
 
-#barcodeVideo{
+#barcodeVideo {
   width:100%;
   max-width:500px;
   border-radius:12px;
   background:#111;
 }
 
-body.dark-mode{
+body.dark-mode {
   --bg:#111827;
   --card:#1f2937;
   --ink:#f9fafb;
@@ -279,41 +279,41 @@ body.dark-mode{
 
 body.dark-mode .card,
 body.dark-mode .device,
-body.dark-mode .checker-link{
+body.dark-mode .checker-link {
   background:var(--card);
   color:var(--ink);
   border-color:var(--line);
 }
 
-body.dark-mode input{
+body.dark-mode input {
   background:#374151;
   color:#fff;
   border-color:#4b5563;
 }
 
-body.dark-mode .site-footer{
+body.dark-mode .site-footer {
   color:var(--muted);
   border-color:var(--line);
 }
 
-body.dark-mode .rowline{border-color:var(--line)}
+body.dark-mode .rowline { border-color:var(--line); }
 
-body.dark-mode .secondary{
+body.dark-mode .secondary {
   background:#33466f;
   color:#dbe7ff;
 }
 
-@media(max-width:560px){
-  body{padding:10px}
-  .container{margin:12px auto}
-  .grid{grid-template-columns:1fr}
-  .card{padding:16px}
-  .actions{flex-direction:column}
-  .rowline{gap:8px}
+@media(max-width:560px) {
+  body { padding:10px; }
+  .container { margin:12px auto; }
+  .grid { grid-template-columns:1fr; }
+  .card { padding:16px; }
+  .actions { flex-direction:column; }
+  .rowline { gap:8px; }
 }
 
-@media(prefers-reduced-motion:reduce){
-  *,*::before,*::after{
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {
     transition:none!important;
     scroll-behavior:auto!important;
   }
@@ -390,40 +390,6 @@ body.dark-mode .secondary{
       IMEI ကို ကိုယ်ပိုင် သို့မဟုတ် ခွင့်ပြုချက်ရှိသော စက်ပစ္စည်းအတွက်သာ စစ်ဆေးပါ။
       ဒီ website က IMEI အပြည့်အစုံကို server သို့ မပို့ဘဲ TAC 8 လုံးကိုသာ lookup လုပ်သည်။
     </p>
-
-  </section>
-
-  <!-- TAC Test Mode -->
-  <section class="card" id="tacTestMode">
-
-    <h3>🧪 TAC Test Mode</h3>
-
-    <p class="note">
-      IMEI Checksum မလိုပါ။ TAC 8 လုံးဖြင့် Database ထဲရှိ
-      Brand၊ Model နှင့် Review Status ကို စမ်းသပ်နိုင်သည်။
-    </p>
-
-    <label for="testTac">Test TAC (8 digits)</label>
-
-    <input
-      id="testTac"
-      inputmode="numeric"
-      autocomplete="off"
-      maxlength="8"
-      placeholder="ဥပမာ - 35181703"
-    >
-
-    <div class="actions">
-      <button type="button" id="testTacBtn">TEST TAC</button>
-      <button type="button" id="clearTacTest" class="secondary">CLEAR</button>
-    </div>
-
-    <div
-      id="tacTestResult"
-      class="result"
-      style="display:none"
-      aria-live="polite"
-    ></div>
 
   </section>
 
@@ -643,10 +609,8 @@ function reviewHtml(status) {
   return '<span class="note">Not available</span>';
 }
 
-// Reusable TAC information display
+// TAC information display
 function recordDetails(record) {
-  const brandStatus = record.brandStatus || null;
-
   return `
     <div class="rowline">
       <span>Brand</span>
@@ -665,7 +629,7 @@ function recordDetails(record) {
 
     <div class="rowline">
       <span>Brand Review</span>
-      ${reviewHtml(brandStatus)}
+      ${reviewHtml(record.brandStatus)}
     </div>
 
     <div class="rowline">
@@ -771,85 +735,8 @@ $('clearHistory').addEventListener('click', () => {
 
 renderHistory();
 
-// TAC Test Mode
-$('testTacBtn').addEventListener('click', async () => {
-
-  const tac = $('testTac').value.trim();
-  const resultBox = $('tacTestResult');
-  const button = $('testTacBtn');
-
-  if (!/^\d{8}$/.test(tac)) {
-    alert('TAC 8 လုံး အတိအကျ ထည့်ပါ။');
-    return;
-  }
-
-  button.disabled = true;
-  button.textContent = 'TESTING...';
-
-  resultBox.style.display = 'block';
-  resultBox.textContent = 'Database စစ်ဆေးနေသည်...';
-
-  try {
-
-    const response = await lookup(tac);
-
-    if (!response.found || !response.record) {
-      resultBox.innerHTML =
-        '<p class="bad">ဒီ TAC ကို Database ထဲတွင် မတွေ့ပါ။</p>';
-      return;
-    }
-
-    const record = response.record;
-
-    resultBox.innerHTML = `
-      <h4>✓ TAC Test Result</h4>
-
-      <div class="device">
-
-        <div class="rowline">
-          <span>TAC</span>
-          <b>${esc(record.tac || tac)}</b>
-        </div>
-
-        ${recordDetails(record)}
-
-      </div>
-    `;
-
-  } catch (error) {
-
-    console.error(error);
-
-    resultBox.textContent =
-      'API ချိတ်ဆက်မှု မအောင်မြင်ပါ။';
-
-  } finally {
-
-    button.disabled = false;
-    button.textContent = 'TEST TAC';
-
-  }
-});
-
-// Clear TAC Test
-$('clearTacTest').addEventListener('click', () => {
-
-  $('testTac').value = '';
-  $('tacTestResult').innerHTML = '';
-  $('tacTestResult').style.display = 'none';
-
-});
-
-// TAC input restriction
-$('testTac').addEventListener('input', event => {
-  event.target.value = event.target.value
-    .replace(/\D/g, '')
-    .slice(0, 8);
-});
-
 // IMEI Device Card
 async function deviceCard(value, index) {
-
   const isValid = validIMEI(value);
 
   const tac = /^\d{15}$/.test(value)
@@ -861,46 +748,33 @@ async function deviceCard(value, index) {
 
   // Only valid IMEI will perform TAC lookup
   if (tac && isValid) {
-
     try {
-
       const response = await lookup(tac);
 
       if (response.found && response.record) {
         record = response.record;
       }
-
     } catch (error) {
-
       console.error('IMEI lookup error:', error);
       lookupError = 'Server ချိတ်ဆက်မရပါ';
-
     }
   }
 
   // Save masked IMEI to local history
   saveHistory({
-
     imei: '•••••••••••' + value.slice(-4),
-
     valid: isValid,
-
     brand: record?.brand || 'Unknown',
-
     model: record?.model || 'Unknown',
-
     date: new Date().toLocaleString()
-
   });
 
   let informationHtml = '';
 
   if (record) {
-
     informationHtml = recordDetails(record);
 
   } else if (lookupError) {
-
     informationHtml = `
       <div class="rowline">
         <span>Database</span>
@@ -909,7 +783,6 @@ async function deviceCard(value, index) {
     `;
 
   } else if (isValid && tac) {
-
     informationHtml = `
       <div class="rowline">
         <span>Database</span>
@@ -918,14 +791,12 @@ async function deviceCard(value, index) {
     `;
 
   } else {
-
     informationHtml = `
       <div class="rowline">
         <span>Database</span>
         <b class="bad">Valid IMEI မဟုတ်ပါ။ Lookup မလုပ်ထားပါ။</b>
       </div>
     `;
-
   }
 
   return `
@@ -959,7 +830,6 @@ async function deviceCard(value, index) {
 
 // Check IMEI
 $('checkBtn').addEventListener('click', async () => {
-
   const imei1 = $('imei1').value.trim();
   const imei2 = $('imei2').value.trim();
 
@@ -973,9 +843,7 @@ $('checkBtn').addEventListener('click', async () => {
   $('result').style.display = 'block';
 
   try {
-
     const results = await Promise.all([
-
       imei1
         ? deviceCard(imei1, 0)
         : Promise.resolve(''),
@@ -983,35 +851,28 @@ $('checkBtn').addEventListener('click', async () => {
       imei2
         ? deviceCard(imei2, 1)
         : Promise.resolve('')
-
     ]);
 
     $('output').innerHTML = results.join('');
 
   } catch (error) {
-
     console.error(error);
 
     $('output').textContent =
       'စစ်ဆေးမှု မအောင်မြင်ပါ။ ပြန်လည်ကြိုးစားပါ။';
 
   } finally {
-
     $('checkBtn').disabled = false;
-
   }
-
 });
 
 // Clear IMEI
 $('clearBtn').addEventListener('click', () => {
-
   $('imei1').value = '';
   $('imei2').value = '';
 
   $('output').innerHTML = '';
   $('result').style.display = 'none';
-
 });
 
 // Barcode Scanner
@@ -1019,13 +880,12 @@ const scannerState = {
   stream: null,
   active: false,
   target: null,
-  detector: null
+  detector: null,
+  timer: null
 };
 
 async function startBarcodeScanner(targetId) {
-
   try {
-
     if (!('BarcodeDetector' in window)) {
       alert('ဒီ Browser မှာ Barcode Scanner မထောက်ပံ့သေးပါ။ Chrome အသစ်ကို အသုံးပြုပါ။');
       return;
@@ -1072,68 +932,60 @@ async function startBarcodeScanner(targetId) {
     scannerState.active = true;
 
     const scanFrame = async () => {
-
       if (!scannerState.active) return;
 
       try {
-
         const codes =
           await scannerState.detector.detect(video);
 
         for (const code of codes) {
-
           const match =
             String(code.rawValue || '').match(/\d{15}/);
 
           if (match && validIMEI(match[0])) {
-
             scannerState.target.value = match[0];
 
             $('scanMessage').textContent =
               'IMEI ဖတ်ပြီးပါပြီ။';
 
             stopBarcodeScanner();
-
             return;
           }
         }
-
       } catch (error) {
-
         console.warn('Barcode scan frame failed:', error);
-
       }
 
       if (scannerState.active) {
-        setTimeout(scanFrame, 250);
+        scannerState.timer = setTimeout(scanFrame, 250);
       }
     };
 
     scanFrame();
 
   } catch (error) {
-
     console.error(error);
 
     alert('Camera ဖွင့်မရပါ။ Camera Permission ကို ခွင့်ပြုပေးပါ။');
 
     stopBarcodeScanner();
-
   }
 }
 
 function stopBarcodeScanner() {
-
   scannerState.active = false;
 
-  if (scannerState.stream) {
+  if (scannerState.timer) {
+    clearTimeout(scannerState.timer);
+    scannerState.timer = null;
+  }
 
+  if (scannerState.stream) {
     scannerState.stream
       .getTracks()
       .forEach(track => track.stop());
 
     scannerState.stream = null;
-
   }
 
   const video = $('barcodeVideo');
@@ -1141,7 +993,6 @@ function stopBarcodeScanner() {
   if (video) video.srcObject = null;
 
   $('barcodeScanner').style.display = 'none';
-
 }
 
 $('scanImei1').addEventListener('click', () => {
@@ -1156,9 +1007,7 @@ $('stopScanner').addEventListener('click', stopBarcodeScanner);
 
 // Health Check
 async function loadHealth() {
-
   try {
-
     const response = await fetch('/api/health');
 
     if (!response.ok) {
@@ -1171,19 +1020,14 @@ async function loadHealth() {
       `Online API connected · TAC records: ${Number(data.records || 0).toLocaleString()}`;
 
   } catch (error) {
-
     $('apiStatus').textContent =
       'API မချိတ်ဆက်နိုင်ပါ။ Backend ကို deploy လုပ်ထားကြောင်း စစ်ဆေးပါ။';
-
   }
-
 }
 
 // Statistics
 async function loadStatistics() {
-
   try {
-
     const response = await fetch('/api/stats');
 
     if (!response.ok) {
@@ -1209,7 +1053,6 @@ async function loadStatistics() {
       Number(data.totalVisitors || 0).toLocaleString();
 
   } catch (error) {
-
     console.warn('Statistics unavailable:', error);
 
     [
@@ -1220,64 +1063,46 @@ async function loadStatistics() {
     ].forEach(id => {
       $(id).textContent = 'Unavailable';
     });
-
   }
-
 }
 
 // Visitor Tracking
 function registerVisitor() {
-
   try {
-
     let visitorId =
       localStorage.getItem('mpc_visitor_id');
 
     if (!visitorId) {
-
       if (crypto.randomUUID) {
-
         visitorId = crypto.randomUUID();
-
       } else {
-
         visitorId =
           `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
       }
 
       localStorage.setItem(
         'mpc_visitor_id',
         visitorId
       );
-
     }
 
     fetch('/api/stats/visit', {
-
       method: 'POST',
-
       headers: {
         'Content-Type': 'application/json'
       },
-
       body: JSON.stringify({ visitorId })
-
     }).catch(() => {});
 
   } catch (error) {
-
     console.warn('Visitor tracking unavailable:', error);
-
   }
-
 }
 
 // Dark Mode
 const themeToggle = $('themeToggle');
 
 function applyTheme() {
-
   const isDark =
     localStorage.getItem('mpc_theme') === 'dark';
 
@@ -1288,11 +1113,9 @@ function applyTheme() {
 
   themeToggle.textContent =
     isDark ? '☀️ Light Mode' : '🌙 Dark Mode';
-
 }
 
 themeToggle.addEventListener('click', () => {
-
   const isDark =
     !document.body.classList.contains('dark-mode');
 
@@ -1302,7 +1125,6 @@ themeToggle.addEventListener('click', () => {
   );
 
   applyTheme();
-
 });
 
 // Initialize
