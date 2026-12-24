@@ -103,6 +103,21 @@ body.dark-mode .secondary{background:#33466f;color:#dbe7ff}
     </p>
   </section>
 
+  <!-- TAC Test Mode: separate from the normal IMEI checksum flow -->
+  <section class="card" id="tacTestMode">
+    <h3>🧪 TAC Test Mode</h3>
+    <p class="note">
+      IMEI Checksum မလိုပါ။ TAC 8 လုံးဖြင့် Database ထဲရှိ Brand၊ Model နှင့် Review Status ကို စမ်းသပ်နိုင်သည်။
+    </p>
+    <label for="testTac">Test TAC (8 digits)</label>
+    <input id="testTac" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="ဥပမာ - 35181703">
+    <div class="actions">
+      <button type="button" id="testTacBtn">TEST TAC</button>
+      <button type="button" id="clearTacTest" class="secondary">CLEAR</button>
+    </div>
+    <div id="tacTestResult" class="result" style="display:none" aria-live="polite"></div>
+  </section>
+
   <section class="card result" id="result" aria-live="polite">
     <h3>IMEI Check Result</h3>
     <div id="output"></div>
@@ -271,6 +286,69 @@ $('clearHistory').addEventListener('click', () => {
   renderHistory();
 });
 renderHistory();
+
+/* TAC Test Mode: looks up an 8-digit TAC directly; it does not create or validate an IMEI. */
+$('testTacBtn').addEventListener('click', async () => {
+  const tac = $('testTac').value.trim();
+  const resultBox = $('tacTestResult');
+  const button = $('testTacBtn');
+
+  if (!/^\d{8}$/.test(tac)) {
+    alert('TAC 8 လုံး အတိအကျ ထည့်ပါ။');
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = 'TESTING...';
+  resultBox.style.display = 'block';
+  resultBox.textContent = 'Database စစ်ဆေးနေသည်...';
+
+  try {
+    const response = await lookup(tac);
+
+    if (!response.found || !response.record) {
+      resultBox.innerHTML = '<p class="bad">ဒီ TAC ကို Database ထဲတွင် မတွေ့ပါ။</p>';
+      return;
+    }
+
+    const record = response.record;
+    const brandStatus = record.brandStatus || '';
+
+    resultBox.innerHTML = `
+      <h4>✓ TAC Test Result</h4>
+      <div class="device">
+        <div class="rowline"><span>TAC</span><b>${esc(record.tac || tac)}</b></div>
+        <div class="rowline"><span>Brand</span><b>${esc(record.brand || 'Unknown')}</b></div>
+        <div class="rowline"><span>Original Brand</span><b>${esc(record.originalBrand || 'Unknown')}</b></div>
+        <div class="rowline"><span>Suggested Brand</span><b>${esc(record.suggestedBrand || 'None')}</b></div>
+        <div class="rowline">
+          <span>Brand Review</span>
+          <span class="${brandStatus === 'OK' ? 'ok' : 'review'}">
+            ${brandStatus === 'OK' ? '✓ Reviewed' :
+              brandStatus === 'NEEDS_REVIEW' ? '⚠ Needs Review' : 'Unknown'}
+          </span>
+        </div>
+        <div class="rowline"><span>Model</span><b>${esc(record.model || 'Unknown')}</b></div>
+        <div class="rowline"><span>Data Source</span><b>${esc(record.source || 'Not specified')}</b></div>
+      </div>`;
+  } catch (error) {
+    console.error(error);
+    resultBox.textContent = 'API ချိတ်ဆက်မှု မအောင်မြင်ပါ။';
+  } finally {
+    button.disabled = false;
+    button.textContent = 'TEST TAC';
+  }
+});
+
+$('clearTacTest').addEventListener('click', () => {
+  $('testTac').value = '';
+  $('tacTestResult').innerHTML = '';
+  $('tacTestResult').style.display = 'none';
+});
+
+$('testTac').addEventListener('input', event => {
+  event.target.value = event.target.value.replace(/\D/g, '').slice(0, 8);
+});
 
 async function deviceCard(value, index) {
   const isValid = validIMEI(value);
