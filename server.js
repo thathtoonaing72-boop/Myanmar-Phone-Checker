@@ -11,6 +11,7 @@ const { Pool } = pg;
 const app = express();
 const port = process.env.PORT || 3000;
 
+// Environment checks
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is required");
 }
@@ -19,17 +20,24 @@ if (!process.env.SESSION_SECRET) {
   throw new Error("SESSION_SECRET is required");
 }
 
+// Database connection
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
+});
+
+pool.on("error", (err) => {
+  console.error("Unexpected database error:", err);
 });
 
 const PgSession = connectPgSimple(session);
 
 app.set("trust proxy", 1);
 
+// Middleware
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "1mb" }));
+
 app.use(express.text({
   type: ["text/csv", "text/plain"],
   limit: "20mb"
@@ -53,6 +61,7 @@ app.use(session({
 
 app.use(express.static("public"));
 
+// API Rate Limit
 app.use("/api/", rateLimit({
   windowMs: 60_000,
   limit: 120,
@@ -68,6 +77,7 @@ const loginLimiter = rateLimit({
   legacyHeaders: false
 });
 
+// Security helpers
 function requireSameOrigin(req, res, next) {
   const origin = req.get("origin");
   const expectedOrigin = `${req.protocol}://${req.get("host")}`;
@@ -92,7 +102,6 @@ function requireAdmin(req, res, next) {
 }
 
 // Admin Login
-// Set ADMIN_PASSWORD in the Render Environment as a secret value.
 app.post(
   "/api/admin/login",
   requireSameOrigin,
@@ -103,36 +112,54 @@ app.post(
       const adminPassword = process.env.ADMIN_PASSWORD;
 
       if (!adminPassword) {
-        console.error("ADMIN_PASSWORD environment variable is not configured");
-        return res.status(503).json({ error: "Admin login is not configured" });
+        console.error("ADMIN_PASSWORD is not configured");
+
+        return res.status(503).json({
+          error: "Admin login is not configured"
+        });
       }
 
-      if (typeof password !== "string" || password.length === 0 || password.length > 256) {
-        return res.status(401).json({ error: "Invalid login" });
+      if (
+        typeof password !== "string" ||
+        password.length === 0 ||
+        password.length > 256
+      ) {
+        return res.status(401).json({
+          error: "Invalid login"
+        });
       }
 
       const submitted = Buffer.from(password, "utf8");
       const expected = Buffer.from(adminPassword, "utf8");
 
-      const valid = submitted.length === expected.length &&
+      const valid =
+        submitted.length === expected.length &&
         timingSafeEqual(submitted, expected);
 
       if (!valid) {
-        return res.status(401).json({ error: "Invalid login" });
+        return res.status(401).json({
+          error: "Invalid login"
+        });
       }
 
       req.session.regenerate((err) => {
         if (err) {
-          console.error("Admin session regenerate error:", err);
-          return res.status(500).json({ error: "Login failed" });
+          console.error("Session regenerate error:", err);
+
+          return res.status(500).json({
+            error: "Login failed"
+          });
         }
 
         req.session.isAdmin = true;
 
         req.session.save((saveErr) => {
           if (saveErr) {
-            console.error("Admin session save error:", saveErr);
-            return res.status(500).json({ error: "Login failed" });
+            console.error("Session save error:", saveErr);
+
+            return res.status(500).json({
+              error: "Login failed"
+            });
           }
 
           return res.json({ ok: true });
@@ -140,18 +167,34 @@ app.post(
       });
     } catch (err) {
       console.error("Admin login error:", err);
-      return res.status(500).json({ error: "Login failed" });
+
+      return res.status(500).json({
+        error: "Login failed"
+      });
     }
   }
 );
 
 // Admin Logout
-app.post("/api/admin/logout", requireSameOrigin, (req, res) => {
-  req.session.destroy(() => {
-    res.clearCookie("connect.sid");
-    res.json({ ok: true });
-  });
-});
+app.post(
+  "/api/admin/logout",
+  requireSameOrigin,
+  (req, res) => {
+    req.session.destroy((err) => {
+      if (err) {
+        console.error("Logout error:", err);
+
+        return res.status(500).json({
+          error: "Logout failed"
+        });
+      }
+
+      res.clearCookie("connect.sid");
+
+      return res.json({ ok: true });
+    });
+  }
+);
 
 // Check Admin Session
 app.get("/api/admin/me", (req, res) => {
@@ -161,7 +204,7 @@ app.get("/api/admin/me", (req, res) => {
 });
 
 // Visitor Tracking
-// Statistics storage is disabled because site_stats does not exist.
+// Statistics storage is currently disabled.
 app.post("/api/stats/visit", (_req, res) => {
   res.json({ ok: true });
 });
@@ -178,12 +221,7 @@ app.get("/api/health", async (_req, res) => {
       records: q.rows[0].count
     });
   } catch (err) {
-    console.error("Health check error:", {
-  message: err.message,
-  code: err.code,
-  detail: err.detail,
-  severity: err.severity
-});
+    console.error("Health check error:", err);
 
     res.status(503).json({
       ok: false,
@@ -193,7 +231,6 @@ app.get("/api/health", async (_req, res) => {
 });
 
 // Website Statistics
-// Returns TAC count. Other statistics are zero until tracking is configured.
 app.get("/api/stats", async (_req, res) => {
   try {
     const records = await pool.query(
@@ -218,6 +255,7 @@ app.get("/api/stats", async (_req, res) => {
 });
 
 // TAC Lookup
+// suggested_brand takes priority over original brand.
 app.get("/api/tac/:tac", async (req, res) => {
   const tac = req.params.tac;
 
@@ -230,7 +268,12 @@ app.get("/api/tac/:tac", async (req, res) => {
 
   try {
     const q = await pool.query(
-      `SELECT tac, brand, model
+      `SELECT
+         tac,
+         brand,
+         suggested_brand,
+         model,
+         brand_status
        FROM tac_records
        WHERE btrim(tac::text) = $1
        LIMIT 1`,
@@ -238,23 +281,45 @@ app.get("/api/tac/:tac", async (req, res) => {
     );
 
     if (!q.rowCount) {
-      return res.json({ found: false });
+      return res.json({
+        found: false
+      });
     }
 
     const r = q.rows[0];
 
-    res.json({
+    const originalBrand = r.brand || null;
+
+    const suggestedBrand =
+      typeof r.suggested_brand === "string"
+        ? r.suggested_brand.trim() || null
+        : null;
+
+    const finalBrand = suggestedBrand || originalBrand;
+
+    return res.json({
       found: true,
       record: {
         tac: String(r.tac).trim(),
-        brand: r.brand,
-        model: r.model
+
+        // Main brand used by the lookup
+        brand: finalBrand,
+
+        // Keep original database brand available
+        originalBrand,
+
+        // Suggested brand from classification
+        suggestedBrand,
+
+        model: r.model,
+
+        brandStatus: r.brand_status || null
       }
     });
   } catch (err) {
     console.error("TAC lookup error:", err);
 
-    res.status(503).json({
+    return res.status(503).json({
       found: false,
       error: "Database unavailable"
     });
@@ -300,6 +365,7 @@ function parseCsv(input) {
     }
 
     result.push(value.trim());
+
     return result;
   }
 
@@ -308,7 +374,9 @@ function parseCsv(input) {
 
   for (const key of ["tac", "brand", "model"]) {
     if (!headers.includes(key)) {
-      throw new Error("CSV header must include tac, brand, model");
+      throw new Error(
+        "CSV header must include tac, brand, model"
+      );
     }
   }
 
@@ -326,7 +394,9 @@ function parseCsv(input) {
     const row = parseLine(line);
 
     if (row.length !== headers.length) {
-      throw new Error(`Invalid columns at CSV row ${i + 2}`);
+      throw new Error(
+        `Invalid columns at CSV row ${i + 2}`
+      );
     }
 
     const tac = row[index("tac")] || "";
@@ -334,24 +404,34 @@ function parseCsv(input) {
     const model = row[index("model")] || "";
 
     if (!/^\d{8}$/.test(tac)) {
-      throw new Error(`Invalid TAC at CSV row ${i + 2}`);
+      throw new Error(
+        `Invalid TAC at CSV row ${i + 2}`
+      );
     }
 
     if (!brand || !model) {
-      throw new Error(`Missing brand or model at CSV row ${i + 2}`);
+      throw new Error(
+        `Missing brand or model at CSV row ${i + 2}`
+      );
     }
 
     return {
       tac,
       brand,
       model,
-      device_type: index("device_type") >= 0
-        ? row[index("device_type")] || null
-        : null,
-      source: index("source") >= 0
-        ? row[index("source")] || "Imported CSV"
-        : "Imported CSV",
-      verified: index("verified") >= 0 &&
+
+      device_type:
+        index("device_type") >= 0
+          ? row[index("device_type")] || null
+          : null,
+
+      source:
+        index("source") >= 0
+          ? row[index("source")] || "Imported CSV"
+          : "Imported CSV",
+
+      verified:
+        index("verified") >= 0 &&
         ["true", "1", "yes"].includes(
           (row[index("verified")] || "").toLowerCase()
         )
@@ -365,7 +445,10 @@ app.post(
   requireSameOrigin,
   requireAdmin,
   async (req, res) => {
-    if (typeof req.body !== "string" || !req.body.trim()) {
+    if (
+      typeof req.body !== "string" ||
+      !req.body.trim()
+    ) {
       return res.status(400).json({
         error: "Send CSV body with Content-Type: text/csv"
       });
@@ -395,6 +478,7 @@ app.post(
       }
 
       client = await pool.connect();
+
       await client.query("BEGIN");
 
       let count = 0;
@@ -402,7 +486,15 @@ app.post(
       for (const r of rows) {
         await client.query(
           `INSERT INTO tac_records
-           (tac, brand, model, device_type, source, verified, updated_at)
+           (
+             tac,
+             brand,
+             model,
+             device_type,
+             source,
+             verified,
+             updated_at
+           )
            VALUES ($1, $2, $3, $4, $5, $6, NOW())
            ON CONFLICT (tac) DO UPDATE SET
              brand = EXCLUDED.brand,
@@ -426,7 +518,7 @@ app.post(
 
       await client.query("COMMIT");
 
-      res.json({
+      return res.json({
         ok: true,
         imported: count
       });
@@ -434,45 +526,68 @@ app.post(
       if (client) {
         try {
           await client.query("ROLLBACK");
-        } catch {}
+        } catch (rollbackError) {
+          console.error("CSV rollback error:", rollbackError);
+        }
       }
 
       console.error("CSV import failed:", error);
 
-      res.status(500).json({
+      return res.status(500).json({
         error: "CSV import failed. Check CSV format and try again."
       });
     } finally {
-      if (client) client.release();
+      if (client) {
+        client.release();
+      }
     }
   }
 );
 
 // Admin: Search TAC
-app.get("/api/admin/tac", requireAdmin, async (req, res) => {
-  const q = String(req.query.q || "").trim().slice(0, 50);
+app.get(
+  "/api/admin/tac",
+  requireAdmin,
+  async (req, res) => {
+    const q = String(req.query.q || "")
+      .trim()
+      .slice(0, 50);
 
-  try {
-    const result = await pool.query(
-      `SELECT tac, brand, model, device_type, source, verified, updated_at
-       FROM tac_records
-       WHERE tac::text LIKE $1
-          OR brand ILIKE $2
-          OR model ILIKE $2
-       ORDER BY tac
-       LIMIT 50`,
-      [`%${q}%`, `%${q}%`]
-    );
+    try {
+      const result = await pool.query(
+        `SELECT
+           tac,
+           brand,
+           suggested_brand,
+           brand_status,
+           model,
+           device_type,
+           source,
+           verified,
+           updated_at
+         FROM tac_records
+         WHERE tac::text LIKE $1
+            OR brand ILIKE $2
+            OR suggested_brand ILIKE $2
+            OR model ILIKE $2
+         ORDER BY tac
+         LIMIT 50`,
+        [`%${q}%`, `%${q}%`]
+      );
 
-    res.json({
-      ok: true,
-      records: result.rows
-    });
-  } catch (err) {
-    console.error("Admin TAC search error:", err);
-    res.status(500).json({ error: "Database error" });
+      return res.json({
+        ok: true,
+        records: result.rows
+      });
+    } catch (err) {
+      console.error("Admin TAC search error:", err);
+
+      return res.status(500).json({
+        error: "Database error"
+      });
+    }
   }
-});
+);
 
 // Admin: Add TAC
 app.post(
@@ -480,7 +595,13 @@ app.post(
   requireSameOrigin,
   requireAdmin,
   async (req, res) => {
-    const { tac, brand, model, device_type, source } = req.body || {};
+    const {
+      tac,
+      brand,
+      model,
+      device_type,
+      source
+    } = req.body || {};
 
     if (
       !/^\d{8}$/.test(String(tac || "")) ||
@@ -495,7 +616,14 @@ app.post(
     try {
       await pool.query(
         `INSERT INTO tac_records
-         (tac, brand, model, device_type, source, verified)
+         (
+           tac,
+           brand,
+           model,
+           device_type,
+           source,
+           verified
+         )
          VALUES ($1, $2, $3, $4, $5, FALSE)`,
         [
           tac,
@@ -506,7 +634,7 @@ app.post(
         ]
       );
 
-      res.json({
+      return res.json({
         ok: true,
         message: "TAC added"
       });
@@ -518,7 +646,10 @@ app.post(
       }
 
       console.error("Add TAC error:", err);
-      res.status(500).json({ error: "Database error" });
+
+      return res.status(500).json({
+        error: "Database error"
+      });
     }
   }
 );
@@ -530,7 +661,13 @@ app.put(
   requireAdmin,
   async (req, res) => {
     const tac = req.params.tac;
-    const { brand, model, device_type, source } = req.body || {};
+
+    const {
+      brand,
+      model,
+      device_type,
+      source
+    } = req.body || {};
 
     if (
       !/^\d{8}$/.test(tac) ||
@@ -560,13 +697,16 @@ app.put(
         ]
       );
 
-      res.json({
+      return res.json({
         ok: true,
         updated: q.rowCount
       });
     } catch (err) {
       console.error("Update TAC error:", err);
-      res.status(500).json({ error: "Database error" });
+
+      return res.status(500).json({
+        error: "Database error"
+      });
     }
   }
 );
@@ -591,13 +731,16 @@ app.delete(
         [tac]
       );
 
-      res.json({
+      return res.json({
         ok: true,
         deleted: q.rowCount
       });
     } catch (err) {
       console.error("Delete TAC error:", err);
-      res.status(500).json({ error: "Database error" });
+
+      return res.status(500).json({
+        error: "Database error"
+      });
     }
   }
 );
@@ -607,21 +750,50 @@ app.get("/api/account-lock/types", (_req, res) => {
   res.json({
     ok: true,
     brands: [
-      { brand: "Apple", lockType: "Activation Lock", status: "not_checked" },
-      { brand: "Xiaomi", lockType: "Mi Account Lock", status: "not_checked" },
-      { brand: "OPPO", lockType: "OPPO Account Lock", status: "not_checked" },
-      { brand: "Vivo", lockType: "Vivo Account Lock", status: "not_checked" },
-      { brand: "Huawei", lockType: "Huawei ID Lock", status: "not_checked" },
-      { brand: "Realme", lockType: "Realme Account Lock", status: "not_checked" }
+      {
+        brand: "Apple",
+        lockType: "Activation Lock",
+        status: "not_checked"
+      },
+      {
+        brand: "Xiaomi",
+        lockType: "Mi Account Lock",
+        status: "not_checked"
+      },
+      {
+        brand: "OPPO",
+        lockType: "OPPO Account Lock",
+        status: "not_checked"
+      },
+      {
+        brand: "Vivo",
+        lockType: "Vivo Account Lock",
+        status: "not_checked"
+      },
+      {
+        brand: "Huawei",
+        lockType: "Huawei ID Lock",
+        status: "not_checked"
+      },
+      {
+        brand: "Realme",
+        lockType: "Realme Account Lock",
+        status: "not_checked"
+      }
     ]
   });
 });
 
-// Frontend
+// Frontend fallback
 app.get("*", (_req, res) => {
-  res.sendFile(process.cwd() + "/public/index.html");
+  res.sendFile(
+    process.cwd() + "/public/index.html"
+  );
 });
 
+// Start Server
 app.listen(port, () => {
-  console.log(`Myanmar Phone Checker API listening on ${port}`);
+  console.log(
+    `Myanmar Phone Checker API listening on ${port}`
+  );
 });
