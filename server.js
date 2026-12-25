@@ -5,13 +5,12 @@ import pg from "pg";
 import rateLimit from "express-rate-limit";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
-import { timingSafeEqual } from "node:crypto";
+import { timingSafeEqual, createHmac } from "node:crypto";
 
 const { Pool } = pg;
 const app = express();
 const port = process.env.PORT || 3000;
 
-// Environment checks
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is required");
 }
@@ -20,24 +19,17 @@ if (!process.env.SESSION_SECRET) {
   throw new Error("SESSION_SECRET is required");
 }
 
-// Database connection
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
-});
-
-pool.on("error", (err) => {
-  console.error("Unexpected database error:", err);
 });
 
 const PgSession = connectPgSimple(session);
 
 app.set("trust proxy", 1);
 
-// Middleware
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "1mb" }));
-
 app.use(express.text({
   type: ["text/csv", "text/plain"],
   limit: "20mb"
@@ -61,7 +53,6 @@ app.use(session({
 
 app.use(express.static("public"));
 
-// API Rate Limit
 app.use("/api/", rateLimit({
   windowMs: 60_000,
   limit: 120,
@@ -77,7 +68,60 @@ const loginLimiter = rateLimit({
   legacyHeaders: false
 });
 
-// Security helpers
+// Duplicate IMEI detection: raw IMEI is never stored. Only keyed HMACs are saved.
+const duplicateRetentionDays = 90;
+let duplicateTableReady;
+
+async function ensureDuplicateTable() {
+  if (!duplicateTableReady) {
+    duplicateTableReady = pool.query(`
+      CREATE TABLE IF NOT EXISTS imei_duplicate_observations (
+        imei_hash CHAR(64) NOT NULL,
+        visitor_hash CHAR(64) NOT NULL,
+        first_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        check_count INTEGER NOT NULL DEFAULT 1 CHECK (check_count > 0),
+        PRIMARY KEY (imei_hash, visitor_hash)
+      )
+    `).then(() => pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_imei_duplicate_last_seen
+      ON imei_duplicate_observations (last_seen)
+    `)).catch((error) => {
+      duplicateTableReady = null;
+      throw error;
+    });
+  }
+  return duplicateTableReady;
+}
+
+function keyedHash(value, purpose) {
+  return createHmac("sha256", process.env.IMEI_HASH_SECRET)
+    .update(`${purpose}:${value}`)
+    .digest("hex");
+}
+
+function hasValidImeiChecksum(value) {
+  if (!/^\d{15}$/.test(value)) return false;
+  let sum = 0;
+  for (let i = 0; i < value.length; i++) {
+    let digit = Number(value[i]);
+    if (i % 2 === 1) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+}
+
+const duplicateCheckLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Too many duplicate checks. Please wait and try again." }
+});
+
 function requireSameOrigin(req, res, next) {
   const origin = req.get("origin");
   const expectedOrigin = `${req.protocol}://${req.get("host")}`;
@@ -102,6 +146,7 @@ function requireAdmin(req, res, next) {
 }
 
 // Admin Login
+// Set ADMIN_PASSWORD in the Render Environment as a secret value.
 app.post(
   "/api/admin/login",
   requireSameOrigin,
@@ -112,54 +157,36 @@ app.post(
       const adminPassword = process.env.ADMIN_PASSWORD;
 
       if (!adminPassword) {
-        console.error("ADMIN_PASSWORD is not configured");
-
-        return res.status(503).json({
-          error: "Admin login is not configured"
-        });
+        console.error("ADMIN_PASSWORD environment variable is not configured");
+        return res.status(503).json({ error: "Admin login is not configured" });
       }
 
-      if (
-        typeof password !== "string" ||
-        password.length === 0 ||
-        password.length > 256
-      ) {
-        return res.status(401).json({
-          error: "Invalid login"
-        });
+      if (typeof password !== "string" || password.length === 0 || password.length > 256) {
+        return res.status(401).json({ error: "Invalid login" });
       }
 
       const submitted = Buffer.from(password, "utf8");
       const expected = Buffer.from(adminPassword, "utf8");
 
-      const valid =
-        submitted.length === expected.length &&
+      const valid = submitted.length === expected.length &&
         timingSafeEqual(submitted, expected);
 
       if (!valid) {
-        return res.status(401).json({
-          error: "Invalid login"
-        });
+        return res.status(401).json({ error: "Invalid login" });
       }
 
       req.session.regenerate((err) => {
         if (err) {
-          console.error("Session regenerate error:", err);
-
-          return res.status(500).json({
-            error: "Login failed"
-          });
+          console.error("Admin session regenerate error:", err);
+          return res.status(500).json({ error: "Login failed" });
         }
 
         req.session.isAdmin = true;
 
         req.session.save((saveErr) => {
           if (saveErr) {
-            console.error("Session save error:", saveErr);
-
-            return res.status(500).json({
-              error: "Login failed"
-            });
+            console.error("Admin session save error:", saveErr);
+            return res.status(500).json({ error: "Login failed" });
           }
 
           return res.json({ ok: true });
@@ -167,34 +194,18 @@ app.post(
       });
     } catch (err) {
       console.error("Admin login error:", err);
-
-      return res.status(500).json({
-        error: "Login failed"
-      });
+      return res.status(500).json({ error: "Login failed" });
     }
   }
 );
 
 // Admin Logout
-app.post(
-  "/api/admin/logout",
-  requireSameOrigin,
-  (req, res) => {
-    req.session.destroy((err) => {
-      if (err) {
-        console.error("Logout error:", err);
-
-        return res.status(500).json({
-          error: "Logout failed"
-        });
-      }
-
-      res.clearCookie("connect.sid");
-
-      return res.json({ ok: true });
-    });
-  }
-);
+app.post("/api/admin/logout", requireSameOrigin, (req, res) => {
+  req.session.destroy(() => {
+    res.clearCookie("connect.sid");
+    res.json({ ok: true });
+  });
+});
 
 // Check Admin Session
 app.get("/api/admin/me", (req, res) => {
@@ -204,7 +215,7 @@ app.get("/api/admin/me", (req, res) => {
 });
 
 // Visitor Tracking
-// Statistics storage is currently disabled.
+// Statistics storage is disabled because site_stats does not exist.
 app.post("/api/stats/visit", (_req, res) => {
   res.json({ ok: true });
 });
@@ -221,7 +232,12 @@ app.get("/api/health", async (_req, res) => {
       records: q.rows[0].count
     });
   } catch (err) {
-    console.error("Health check error:", err);
+    console.error("Health check error:", {
+  message: err.message,
+  code: err.code,
+  detail: err.detail,
+  severity: err.severity
+});
 
     res.status(503).json({
       ok: false,
@@ -231,6 +247,7 @@ app.get("/api/health", async (_req, res) => {
 });
 
 // Website Statistics
+// Returns TAC count. Other statistics are zero until tracking is configured.
 app.get("/api/stats", async (_req, res) => {
   try {
     const records = await pool.query(
@@ -255,8 +272,6 @@ app.get("/api/stats", async (_req, res) => {
 });
 
 // TAC Lookup
-// Suggested brand takes priority over original brand.
-// Original brand and source remain available.
 app.get("/api/tac/:tac", async (req, res) => {
   const tac = req.params.tac;
 
@@ -269,13 +284,7 @@ app.get("/api/tac/:tac", async (req, res) => {
 
   try {
     const q = await pool.query(
-      `SELECT
-         tac,
-         brand,
-         suggested_brand,
-         model,
-         brand_status,
-         source
+      `SELECT tac, brand, model
        FROM tac_records
        WHERE btrim(tac::text) = $1
        LIMIT 1`,
@@ -283,55 +292,120 @@ app.get("/api/tac/:tac", async (req, res) => {
     );
 
     if (!q.rowCount) {
-      return res.json({
-        found: false
-      });
+      return res.json({ found: false });
     }
 
     const r = q.rows[0];
 
-    const originalBrand = r.brand || null;
-
-    const suggestedBrand =
-      typeof r.suggested_brand === "string"
-        ? r.suggested_brand.trim() || null
-        : null;
-
-    const finalBrand = suggestedBrand || originalBrand;
-
-    return res.json({
+    res.json({
       found: true,
       record: {
         tac: String(r.tac).trim(),
-
-        // Main brand used by the lookup
-        brand: finalBrand,
-
-        // Original database brand
-        originalBrand,
-
-        // Suggested brand from classification
-        suggestedBrand,
-
-        // Original model description
-        model: r.model || null,
-
-        // Brand review status
-        brandStatus: r.brand_status || null,
-
-        // Database source
-        source: r.source || null
+        brand: r.brand,
+        model: r.model
       }
     });
   } catch (err) {
     console.error("TAC lookup error:", err);
 
-    return res.status(503).json({
+    res.status(503).json({
       found: false,
       error: "Database unavailable"
     });
   }
 });
+
+// Duplicate IMEI check. The IMEI is received over HTTPS but only its keyed HMAC is stored.
+app.post(
+  "/api/imei/duplicate-check",
+  requireSameOrigin,
+  duplicateCheckLimiter,
+  async (req, res) => {
+    const imei = req.body?.imei;
+    const visitorId = req.body?.visitorId;
+
+    if (typeof imei !== "string" || !hasValidImeiChecksum(imei)) {
+      return res.status(400).json({ ok: false, error: "A valid 15-digit IMEI is required" });
+    }
+    if (typeof visitorId !== "string" || !/^[A-Za-z0-9-]{16,80}$/.test(visitorId)) {
+      return res.status(400).json({ ok: false, error: "Invalid browser identifier" });
+    }
+    if (!process.env.IMEI_HASH_SECRET || process.env.IMEI_HASH_SECRET.length < 32) {
+      return res.status(503).json({ ok: false, error: "Duplicate checking is not configured" });
+    }
+
+    try {
+      await ensureDuplicateTable();
+      const imeiHash = keyedHash(imei, "imei");
+      const visitorHash = keyedHash(visitorId, "visitor");
+      const client = await pool.connect();
+      let result;
+
+      try {
+        await client.query("BEGIN");
+        // Serialize checks for the same IMEI so simultaneous first checks are not both marked new.
+        await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [imeiHash]);
+        await client.query(
+          `DELETE FROM imei_duplicate_observations
+           WHERE last_seen < NOW() - ($1::int * INTERVAL '1 day')`,
+          [duplicateRetentionDays]
+        );
+
+        const before = await client.query(
+          `SELECT COUNT(*)::int AS browser_count,
+                  BOOL_OR(visitor_hash = $2) AS same_browser_seen
+           FROM imei_duplicate_observations
+           WHERE imei_hash = $1`,
+          [imeiHash, visitorHash]
+        );
+        const previousBrowsers = Number(before.rows[0].browser_count || 0);
+        const sameBrowserBefore = before.rows[0].same_browser_seen === true;
+
+        await client.query(
+          `INSERT INTO imei_duplicate_observations
+             (imei_hash, visitor_hash, first_seen, last_seen, check_count)
+           VALUES ($1, $2, NOW(), NOW(), 1)
+           ON CONFLICT (imei_hash, visitor_hash) DO UPDATE SET
+             last_seen = NOW(),
+             check_count = LEAST(imei_duplicate_observations.check_count + 1, 2147483647)`,
+          [imeiHash, visitorHash]
+        );
+
+        const totals = await client.query(
+          `SELECT COUNT(*)::int AS browser_count,
+                  COALESCE(SUM(check_count), 0)::bigint AS total_checks,
+                  MIN(first_seen) AS first_seen,
+                  MAX(last_seen) AS last_seen
+           FROM imei_duplicate_observations
+           WHERE imei_hash = $1`,
+          [imeiHash]
+        );
+        await client.query("COMMIT");
+        result = {
+          ok: true,
+          duplicateSeen: previousBrowsers > 0,
+          sameBrowserBefore,
+          otherBrowserSeen: previousBrowsers - (sameBrowserBefore ? 1 : 0) > 0,
+          distinctBrowsers: Number(totals.rows[0].browser_count || 0),
+          totalChecks: Number(totals.rows[0].total_checks || 0),
+          firstSeen: totals.rows[0].first_seen,
+          lastSeen: totals.rows[0].last_seen,
+          retentionDays: duplicateRetentionDays
+        };
+      } catch (error) {
+        try { await client.query("ROLLBACK"); } catch {}
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      res.json(result);
+    } catch (error) {
+      console.error("Duplicate IMEI check error:", error.message);
+      res.status(503).json({ ok: false, error: "Duplicate check temporarily unavailable" });
+    }
+  }
+);
 
 // CSV Parser
 function parseCsv(input) {
@@ -372,7 +446,6 @@ function parseCsv(input) {
     }
 
     result.push(value.trim());
-
     return result;
   }
 
@@ -381,9 +454,7 @@ function parseCsv(input) {
 
   for (const key of ["tac", "brand", "model"]) {
     if (!headers.includes(key)) {
-      throw new Error(
-        "CSV header must include tac, brand, model"
-      );
+      throw new Error("CSV header must include tac, brand, model");
     }
   }
 
@@ -401,9 +472,7 @@ function parseCsv(input) {
     const row = parseLine(line);
 
     if (row.length !== headers.length) {
-      throw new Error(
-        `Invalid columns at CSV row ${i + 2}`
-      );
+      throw new Error(`Invalid columns at CSV row ${i + 2}`);
     }
 
     const tac = row[index("tac")] || "";
@@ -411,34 +480,24 @@ function parseCsv(input) {
     const model = row[index("model")] || "";
 
     if (!/^\d{8}$/.test(tac)) {
-      throw new Error(
-        `Invalid TAC at CSV row ${i + 2}`
-      );
+      throw new Error(`Invalid TAC at CSV row ${i + 2}`);
     }
 
     if (!brand || !model) {
-      throw new Error(
-        `Missing brand or model at CSV row ${i + 2}`
-      );
+      throw new Error(`Missing brand or model at CSV row ${i + 2}`);
     }
 
     return {
       tac,
       brand,
       model,
-
-      device_type:
-        index("device_type") >= 0
-          ? row[index("device_type")] || null
-          : null,
-
-      source:
-        index("source") >= 0
-          ? row[index("source")] || "Imported CSV"
-          : "Imported CSV",
-
-      verified:
-        index("verified") >= 0 &&
+      device_type: index("device_type") >= 0
+        ? row[index("device_type")] || null
+        : null,
+      source: index("source") >= 0
+        ? row[index("source")] || "Imported CSV"
+        : "Imported CSV",
+      verified: index("verified") >= 0 &&
         ["true", "1", "yes"].includes(
           (row[index("verified")] || "").toLowerCase()
         )
@@ -452,10 +511,7 @@ app.post(
   requireSameOrigin,
   requireAdmin,
   async (req, res) => {
-    if (
-      typeof req.body !== "string" ||
-      !req.body.trim()
-    ) {
+    if (typeof req.body !== "string" || !req.body.trim()) {
       return res.status(400).json({
         error: "Send CSV body with Content-Type: text/csv"
       });
@@ -485,7 +541,6 @@ app.post(
       }
 
       client = await pool.connect();
-
       await client.query("BEGIN");
 
       let count = 0;
@@ -493,15 +548,7 @@ app.post(
       for (const r of rows) {
         await client.query(
           `INSERT INTO tac_records
-           (
-             tac,
-             brand,
-             model,
-             device_type,
-             source,
-             verified,
-             updated_at
-           )
+           (tac, brand, model, device_type, source, verified, updated_at)
            VALUES ($1, $2, $3, $4, $5, $6, NOW())
            ON CONFLICT (tac) DO UPDATE SET
              brand = EXCLUDED.brand,
@@ -525,7 +572,7 @@ app.post(
 
       await client.query("COMMIT");
 
-      return res.json({
+      res.json({
         ok: true,
         imported: count
       });
@@ -533,68 +580,45 @@ app.post(
       if (client) {
         try {
           await client.query("ROLLBACK");
-        } catch (rollbackError) {
-          console.error("CSV rollback error:", rollbackError);
-        }
+        } catch {}
       }
 
       console.error("CSV import failed:", error);
 
-      return res.status(500).json({
+      res.status(500).json({
         error: "CSV import failed. Check CSV format and try again."
       });
     } finally {
-      if (client) {
-        client.release();
-      }
+      if (client) client.release();
     }
   }
 );
 
 // Admin: Search TAC
-app.get(
-  "/api/admin/tac",
-  requireAdmin,
-  async (req, res) => {
-    const q = String(req.query.q || "")
-      .trim()
-      .slice(0, 50);
+app.get("/api/admin/tac", requireAdmin, async (req, res) => {
+  const q = String(req.query.q || "").trim().slice(0, 50);
 
-    try {
-      const result = await pool.query(
-        `SELECT
-           tac,
-           brand,
-           suggested_brand,
-           brand_status,
-           model,
-           device_type,
-           source,
-           verified,
-           updated_at
-         FROM tac_records
-         WHERE tac::text LIKE $1
-            OR brand ILIKE $2
-            OR suggested_brand ILIKE $2
-            OR model ILIKE $2
-         ORDER BY tac
-         LIMIT 50`,
-        [`%${q}%`, `%${q}%`]
-      );
+  try {
+    const result = await pool.query(
+      `SELECT tac, brand, model, device_type, source, verified, updated_at
+       FROM tac_records
+       WHERE tac::text LIKE $1
+          OR brand ILIKE $2
+          OR model ILIKE $2
+       ORDER BY tac
+       LIMIT 50`,
+      [`%${q}%`, `%${q}%`]
+    );
 
-      return res.json({
-        ok: true,
-        records: result.rows
-      });
-    } catch (err) {
-      console.error("Admin TAC search error:", err);
-
-      return res.status(500).json({
-        error: "Database error"
-      });
-    }
+    res.json({
+      ok: true,
+      records: result.rows
+    });
+  } catch (err) {
+    console.error("Admin TAC search error:", err);
+    res.status(500).json({ error: "Database error" });
   }
-);
+});
 
 // Admin: Add TAC
 app.post(
@@ -602,13 +626,7 @@ app.post(
   requireSameOrigin,
   requireAdmin,
   async (req, res) => {
-    const {
-      tac,
-      brand,
-      model,
-      device_type,
-      source
-    } = req.body || {};
+    const { tac, brand, model, device_type, source } = req.body || {};
 
     if (
       !/^\d{8}$/.test(String(tac || "")) ||
@@ -623,14 +641,7 @@ app.post(
     try {
       await pool.query(
         `INSERT INTO tac_records
-         (
-           tac,
-           brand,
-           model,
-           device_type,
-           source,
-           verified
-         )
+         (tac, brand, model, device_type, source, verified)
          VALUES ($1, $2, $3, $4, $5, FALSE)`,
         [
           tac,
@@ -641,7 +652,7 @@ app.post(
         ]
       );
 
-      return res.json({
+      res.json({
         ok: true,
         message: "TAC added"
       });
@@ -653,10 +664,7 @@ app.post(
       }
 
       console.error("Add TAC error:", err);
-
-      return res.status(500).json({
-        error: "Database error"
-      });
+      res.status(500).json({ error: "Database error" });
     }
   }
 );
@@ -668,13 +676,7 @@ app.put(
   requireAdmin,
   async (req, res) => {
     const tac = req.params.tac;
-
-    const {
-      brand,
-      model,
-      device_type,
-      source
-    } = req.body || {};
+    const { brand, model, device_type, source } = req.body || {};
 
     if (
       !/^\d{8}$/.test(tac) ||
@@ -704,16 +706,13 @@ app.put(
         ]
       );
 
-      return res.json({
+      res.json({
         ok: true,
         updated: q.rowCount
       });
     } catch (err) {
       console.error("Update TAC error:", err);
-
-      return res.status(500).json({
-        error: "Database error"
-      });
+      res.status(500).json({ error: "Database error" });
     }
   }
 );
@@ -738,16 +737,13 @@ app.delete(
         [tac]
       );
 
-      return res.json({
+      res.json({
         ok: true,
         deleted: q.rowCount
       });
     } catch (err) {
       console.error("Delete TAC error:", err);
-
-      return res.status(500).json({
-        error: "Database error"
-      });
+      res.status(500).json({ error: "Database error" });
     }
   }
 );
@@ -757,50 +753,21 @@ app.get("/api/account-lock/types", (_req, res) => {
   res.json({
     ok: true,
     brands: [
-      {
-        brand: "Apple",
-        lockType: "Activation Lock",
-        status: "not_checked"
-      },
-      {
-        brand: "Xiaomi",
-        lockType: "Mi Account Lock",
-        status: "not_checked"
-      },
-      {
-        brand: "OPPO",
-        lockType: "OPPO Account Lock",
-        status: "not_checked"
-      },
-      {
-        brand: "Vivo",
-        lockType: "Vivo Account Lock",
-        status: "not_checked"
-      },
-      {
-        brand: "Huawei",
-        lockType: "Huawei ID Lock",
-        status: "not_checked"
-      },
-      {
-        brand: "Realme",
-        lockType: "Realme Account Lock",
-        status: "not_checked"
-      }
+      { brand: "Apple", lockType: "Activation Lock", status: "not_checked" },
+      { brand: "Xiaomi", lockType: "Mi Account Lock", status: "not_checked" },
+      { brand: "OPPO", lockType: "OPPO Account Lock", status: "not_checked" },
+      { brand: "Vivo", lockType: "Vivo Account Lock", status: "not_checked" },
+      { brand: "Huawei", lockType: "Huawei ID Lock", status: "not_checked" },
+      { brand: "Realme", lockType: "Realme Account Lock", status: "not_checked" }
     ]
   });
 });
 
-// Frontend fallback
+// Frontend
 app.get("*", (_req, res) => {
-  res.sendFile(
-    process.cwd() + "/public/index.html"
-  );
+  res.sendFile(process.cwd() + "/public/index.html");
 });
 
-// Start Server
 app.listen(port, () => {
-  console.log(
-    `Myanmar Phone Checker API listening on ${port}`
-  );
+  console.log(`Myanmar Phone Checker API listening on ${port}`);
 });
