@@ -387,6 +387,7 @@ app.post(
           sameBrowserBefore,
           otherBrowserSeen: previousBrowsers - (sameBrowserBefore ? 1 : 0) > 0,
           distinctBrowsers: Number(totals.rows[0].browser_count || 0),
+          otherBrowserCount: Math.max(0, previousBrowsers - (sameBrowserBefore ? 1 : 0)),
           totalChecks: Number(totals.rows[0].total_checks || 0),
           firstSeen: totals.rows[0].first_seen,
           lastSeen: totals.rows[0].last_seen,
