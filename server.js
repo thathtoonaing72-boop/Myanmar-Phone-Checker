@@ -220,6 +220,70 @@ app.post("/api/stats/visit", (_req, res) => {
   res.json({ ok: true });
 });
 
+// IMEI24: retrieve the instant-service catalogue only (does not place a paid IMEI job).
+// Credentials stay on the server and are never returned to the browser.
+const imei24ServicesLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { ok: false, error: "Please wait before refreshing the IMEI24 service list." }
+});
+
+app.get("/api/imei24/services", imei24ServicesLimiter, async (_req, res) => {
+  const login = process.env.IMEI24_LOGIN;
+  const apiKey = process.env.IMEI24_API_KEY;
+
+  if (!login || !apiKey) {
+    return res.status(503).json({
+      ok: false,
+      error: "IMEI24 API credentials are not configured"
+    });
+  }
+
+  try {
+    const url = new URL("https://pro.imei24.com/apii.php");
+    url.searchParams.set("login", login);
+    url.searchParams.set("apikey", apiKey);
+    url.searchParams.set("action", "instantservicelist");
+
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { "Accept": "application/json" },
+      signal: AbortSignal.timeout(15000)
+    });
+
+    const raw = await response.text();
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      console.error("IMEI24 service list returned a non-JSON response", response.status);
+      return res.status(502).json({
+        ok: false,
+        error: "IMEI24 returned an unexpected response"
+      });
+    }
+
+    if (!response.ok) {
+      console.error("IMEI24 service list HTTP error:", response.status);
+      return res.status(502).json({
+        ok: false,
+        error: "IMEI24 service list request failed"
+      });
+    }
+
+    // Do not log or return the request URL because it contains the API key.
+    return res.json({ ok: true, services: data });
+  } catch (error) {
+    console.error("IMEI24 service list error:", error.name || "RequestError");
+    return res.status(502).json({
+      ok: false,
+      error: "Could not connect to IMEI24. Please try again later."
+    });
+  }
+});
+
 // Health Check
 app.get("/api/health", async (_req, res) => {
   try {
@@ -387,7 +451,6 @@ app.post(
           sameBrowserBefore,
           otherBrowserSeen: previousBrowsers - (sameBrowserBefore ? 1 : 0) > 0,
           distinctBrowsers: Number(totals.rows[0].browser_count || 0),
-          otherBrowserCount: Math.max(0, previousBrowsers - (sameBrowserBefore ? 1 : 0)),
           totalChecks: Number(totals.rows[0].total_checks || 0),
           firstSeen: totals.rows[0].first_seen,
           lastSeen: totals.rows[0].last_seen,
