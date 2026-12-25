@@ -232,6 +232,16 @@ async function checkDuplicate(imei) {
   return data;
 }
 
+function formatDuplicateDate(value) {
+  if (!value) return 'မရရှိသေးပါ';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'မရရှိသေးပါ';
+  return date.toLocaleString('en-GB', {
+    year: 'numeric', month: 'short', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', timeZoneName: 'short'
+  });
+}
+
 function getHistory() {
   try {
     const value = JSON.parse(localStorage.getItem('mpc_history') || '[]');
@@ -324,7 +334,7 @@ async function deviceCard(value, index) {
 
   const duplicateStatus = duplicate
     ? (duplicate.otherBrowserSeen
-        ? `အခြား Browser ${Number(duplicate.distinctBrowsers).toLocaleString()} ခုတွင် တွေ့ရှိထားသည်`
+        ? `အခြား Browser ${Number(duplicate.otherBrowserCount || 0).toLocaleString()} ခုတွင် တွေ့ရှိထားသည်`
         : duplicate.duplicateSeen
           ? 'ဒီ Browser မှာ အရင်စစ်ဖူးသည်'
           : '90 ရက်မှတ်တမ်းအတွင်း ပထမဆုံးတွေ့ရှိသည်')
@@ -341,6 +351,11 @@ async function deviceCard(value, index) {
     duplicateSeen: duplicate?.duplicateSeen === true,
     otherBrowserSeen: duplicate?.otherBrowserSeen === true,
     duplicateStatus,
+    totalChecks: duplicate?.totalChecks || 0,
+    distinctBrowsers: duplicate?.distinctBrowsers || 0,
+    otherBrowserCount: duplicate?.otherBrowserCount || 0,
+    firstSeen: duplicate?.firstSeen || null,
+    lastSeen: duplicate?.lastSeen || null,
     date: new Date().toLocaleString()
   });
 
@@ -383,8 +398,17 @@ async function deviceCard(value, index) {
         <span>Duplicate IMEI</span>
         <span class="${duplicate ? (duplicate.duplicateSeen ? 'review' : 'ok') : 'review'}">${esc(duplicateStatus)}</span>
       </div>
-      ${duplicate ? `<div class="rowline"><span>Recorded checks</span><b>${Number(duplicate.totalChecks || 0).toLocaleString()}</b></div>` : ''}
-      <p class="note">မှတ်ချက် - Duplicate တွေ့ရှိခြင်းသည် Clone ဖြစ်ကြောင်း အတည်ပြုချက်မဟုတ်ပါ။ တူညီသောဖုန်းကို လူတစ်ဦးထက်ပို၍ စစ်ဆေးခြင်းကြောင့်လည်း ဖြစ်နိုင်သည်။</p>
+      ${duplicate ? `
+        <div class="device" style="margin-top:10px; border:1px solid var(--line);">
+          <h4>Duplicate IMEI Report</h4>
+          <div class="rowline"><span>စုစုပေါင်း စစ်ဆေးမှု</span><b>${Number(duplicate.totalChecks || 0).toLocaleString()}</b></div>
+          <div class="rowline"><span>တွေ့ရှိထားသော Browser ID စုစုပေါင်း</span><b>${Number(duplicate.distinctBrowsers || 0).toLocaleString()}</b></div>
+          <div class="rowline"><span>အခြား Browser ID</span><b>${Number(duplicate.otherBrowserCount || 0).toLocaleString()}</b></div>
+          <div class="rowline"><span>ပထမဆုံးတွေ့ရှိချိန်</span><b>${esc(formatDuplicateDate(duplicate.firstSeen))}</b></div>
+          <div class="rowline"><span>နောက်ဆုံးတွေ့ရှိချိန်</span><b>${esc(formatDuplicateDate(duplicate.lastSeen))}</b></div>
+          <div class="rowline"><span>မှတ်တမ်းထိန်းသိမ်းမှု</span><b>နောက်ဆုံးစစ်ဆေးမှုမှ ${Number(duplicate.retentionDays || 90)} ရက်</b></div>
+        </div>` : ''}
+      <p class="note">မှတ်ချက် - Duplicate တွေ့ရှိခြင်းသည် Clone ဖြစ်ကြောင်း အတည်ပြုချက်မဟုတ်ပါ။ Browser ID မတူခြင်းသည် လူ သို့မဟုတ် ဖုန်း မတူကြောင်း အတည်ပြုချက်မဟုတ်ပါ။</p>
       <div class="rowline">
         <span>Data source</span>
         <span>${record ? esc(record.source || 'Not specified') : 'မရရှိသေးပါ'}</span>
