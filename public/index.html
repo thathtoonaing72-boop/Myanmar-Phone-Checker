@@ -409,9 +409,21 @@ async function deviceCard(value, index) {
           <div class="rowline"><span>မှတ်တမ်းထိန်းသိမ်းမှု</span><b>နောက်ဆုံးစစ်ဆေးမှုမှ ${Number(duplicate.retentionDays || 90)} ရက်</b></div>
         </div>` : ''}
       <p class="note">မှတ်ချက် - Duplicate တွေ့ရှိခြင်းသည် Clone ဖြစ်ကြောင်း အတည်ပြုချက်မဟုတ်ပါ။ Browser ID မတူခြင်းသည် လူ သို့မဟုတ် ဖုန်း မတူကြောင်း အတည်ပြုချက်မဟုတ်ပါ။</p>
-      <div class="rowline">
-        <span>Data source</span>
-        <span>${record ? esc(record.source || 'Not specified') : 'မရရှိသေးပါ'}</span>
+      <div class="device" style="margin-top:10px; border:1px solid var(--line);">
+        <h4>Data Source / အချက်အလက်ရင်းမြစ်</h4>
+        <div class="rowline">
+          <span>TAC / Brand / Model</span>
+          <b>${record ? esc(record.source || 'Myanmar Phone Checker TAC Database') : 'မရရှိသေးပါ'}</b>
+        </div>
+        <div class="rowline">
+          <span>Duplicate Detection</span>
+          <b>${duplicate ? 'Community Observations (Browser ID မှတ်တမ်း)' : 'မစစ်ဆေးရသေးပါ'}</b>
+        </div>
+        <div class="rowline">
+          <span>Manufacturer Verification</span>
+          <b>ချိတ်ဆက်ထားသော တရားဝင် Data Source မရှိသေးပါ</b>
+        </div>
+        <p class="note">ရှင်းလင်းချက် - TAC / Brand / Model သည် Myanmar Phone Checker ၏ TAC Database မှ ရရှိသည်။ Duplicate Detection သည် Website တွင် စစ်ဆေးထားသော မှတ်တမ်းများကို Browser ID အလိုက် နှိုင်းယှဉ်ခြင်းဖြစ်ပြီး ဖုန်း Clone ဖြစ်ကြောင်း အတည်ပြုခြင်း မဟုတ်ပါ။ ထုတ်လုပ်သူ၏ တရားဝင်အတည်ပြုချက်ကို လက်ရှိစနစ်တွင် မရယူနိုင်သေးပါ။</p>
       </div>
     </div>`;
 }
